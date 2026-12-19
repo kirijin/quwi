@@ -78,7 +78,6 @@ Panel {
     property var config: ({})
     property bool loading: false
     property string errorText: ""
-    property var alarm: []
     property var updateInfo: ({})
 
     readonly property string panelIndicator: (config.display && config.display.panelIndicator) || "none"
@@ -530,7 +529,6 @@ Panel {
             providers = data.providers;
             errorText = "";
         }
-        if (data.alarm) alarm = data.alarm;
         if (!data.ok && !data.providers) {
             errorText = data.error ? String(data.error) : "Quota fetch failed";
         }

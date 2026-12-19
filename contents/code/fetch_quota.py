@@ -32,7 +32,7 @@ from pathlib import Path
 
 UA = "quwi"
 STATE_VERSION = 2
-QUWI_VERSION = "0.2.33"
+QUWI_VERSION = "0.2.34"
 
 # Provider registry. kind: "ping" (quota rides a completion),
 # "get" (dedicated usage endpoint), "headers" (quota in response
@@ -221,9 +221,15 @@ def _read_env_vars() -> dict:
     return out
 
 
+def disabled_ids() -> set:
+    return set((load_config().get("providers") or {}).get("disabled") or [])
+
+
 def find_key(pid: str) -> str:
     info = PROVIDERS.get(pid)
     if not info:
+        return ""
+    if pid in disabled_ids():
         return ""
     env = _read_env_vars()
     for name in info["env"]:
@@ -315,6 +321,7 @@ def default_config() -> dict:
         "panel": {"providers": ["freeinference"], "slugMode": "auto"},
         "popup": {"tabOrder": "alpha", "order": list(PROVIDERS.keys())},
         "font": {"family": "auto"},
+        "providers": {"disabled": []},
         "display": {"mode": "remaining", "showTotal": False, "panelUnit": "$", "panelIndicator": "none"},
     }
 
@@ -448,21 +455,6 @@ def probe_fonts() -> dict:
     }
 
 
-def compute_alarm(state: dict, cfg: dict) -> list:
-    ticked = set((cfg.get("panel") or {}).get("providers") or [])
-    records = state.get("providers") or {}
-    out = []
-    for pid in configured_ids():
-        if pid in ticked:
-            continue
-        rec = records.get(pid)
-        if not isinstance(rec, dict):
-            continue
-        if rec.get("ok") is False:
-            out.append({"id": pid, "label": PROVIDERS[pid]["label"], "frac": -1, "error": True})
-    return out
-
-
 def build_output(state: dict, cached: bool) -> dict:
     primary = pick_primary(state)
     records = state.get("providers") or {}
@@ -476,7 +468,7 @@ def build_output(state: dict, cached: bool) -> dict:
         "configured": configured_ids(),
         "config": cfg,
         "fonts": probe_fonts(),
-        "alarm": compute_alarm(state, cfg),
+        "alarm": [],
         "version": QUWI_VERSION,
         "error": "" if any_ok else "no cached quota yet; press Refresh",
     }
@@ -1100,6 +1092,8 @@ def store_token(pid: str, token: str) -> bool:
 def store_forced(pid: str, text: str) -> dict:
     if pid not in PROVIDERS:
         return {"ok": False, "error": f"unknown provider {pid}", "probes": []}
+    if pid in disabled_ids():
+        save_config_patch({"providers": {"disabled": sorted(disabled_ids() - {pid})}})
     candidates = [t for t in extract_candidates(text) if _token_plausible(pid, t)]
     if not candidates:
         return {"ok": False, "error": "no key-like token found in clipboard", "probes": []}
@@ -1155,7 +1149,7 @@ def doctor_output() -> dict:
         "configured": configured_ids(),
         "config": cfg,
         "fonts": probe_fonts(),
-        "alarm": compute_alarm(state, cfg),
+        "alarm": [],
         "providers": {
             pid: {
                 "label": info["label"],
@@ -1301,6 +1295,8 @@ def main() -> int:
             emit({"ok": False, "error": f"unknown provider {pid}"})
             return 2
         _remove_env_vars(PROVIDERS[pid]["env"])
+        dis = sorted(disabled_ids() | {pid})
+        save_config_patch({"providers": {"disabled": dis}})
         state = load_state()
         (state.get("providers") or {}).pop(pid, None)
         save_state(state)

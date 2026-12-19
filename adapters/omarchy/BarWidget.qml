@@ -12,7 +12,6 @@ BarWidget {
   readonly property var panelItem: panelLoader.item
 
   readonly property var panelTokens: panelItem ? panelItem.panelTokens : []
-  readonly property var alarm: panelItem ? panelItem.alarm : []
   readonly property string panelIndicator: (root.panelItem && root.panelItem.config && root.panelItem.config.display && root.panelItem.config.display.panelIndicator) || "none"
   readonly property string barText: panelTokens.map(function (t) {
     return ((t.slugText || "") !== "" ? t.slugText + " " : "") + (t.amountText || "");
@@ -100,9 +99,7 @@ BarWidget {
     labelVisible: false
     fixedWidth: root.vertical ? -1 : contentRow.implicitWidth + button.scaledHorizontalMargin * 2
     foreground: root.bar ? root.bar.barForeground : Commons.Color.foreground
-    tooltipText: root.alarm.length
-      ? ("Error: " + root.alarm.map(function (a) { return a.label; }).join(", "))
-      : ""
+    tooltipText: ""
     Accessible.name: "Quwi quota"
 
     onPressed: function (b) {
@@ -294,24 +291,6 @@ BarWidget {
         font.pixelSize: button.fontSize
         font.bold: true
         anchors.verticalCenter: parent.verticalCenter
-      }
-
-      // Alarm dot: a configured provider off the panel has errored.
-      // The dot gets its own mark (never a recolor of the numbers), and
-      // hovering the widget names the offender via tooltipText above.
-      Item {
-        visible: root.alarm.length > 0
-        width: dot.width
-        height: width
-
-        Rectangle {
-          id: dot
-          anchors.centerIn: parent
-          width: Math.max(3, Math.round(button.fontSize * 0.32))
-          height: width
-          radius: width / 2
-          color: root.bar ? root.bar.urgent : Commons.Color.urgent
-        }
       }
     }
   }

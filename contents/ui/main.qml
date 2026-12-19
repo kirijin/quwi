@@ -149,26 +149,17 @@ PlasmoidItem {
     }
 
     readonly property var panelTokens: buildPanelTokens()
-    property var alarm: []
-    property string pendingProvider: ""
+    property var pendingProvider: ""
     property var updateInfo: ({})
 
     Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground
     toolTipMainText: remaining >= 0 ? "$" + remaining.toFixed(2) + " " + i18n("remaining today") : i18n("FreeInference quota")
-    toolTipSubText: {
-        var base = resetAt ? i18n("Daily quota resets ") + Qt.formatDateTime(new Date(resetAt), "ddd HH:mm") : i18n("Open popup for quota details");
-        if (alarm.length) {
-            var names = alarm.map(function (a) { return a.label; }).join(", ");
-            base += " · " + i18n("Error: %1", names);
-        }
-        return base;
-    }
+    toolTipSubText: resetAt ? i18n("Daily quota resets ") + Qt.formatDateTime(new Date(resetAt), "ddd HH:mm") : i18n("Open popup for quota details")
 
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: CompactRepresentation {
         tokens: root.panelTokens
-        alarm: root.alarm
         panelIndicator: (config.display && config.display.panelIndicator) || "none"
         numericFont: root.numericFont
         onProviderClicked: function (pid) {
@@ -317,9 +308,6 @@ PlasmoidItem {
         }
         if (data.providers) {
             providers = data.providers;
-        }
-        if (data.alarm) {
-            alarm = data.alarm;
         }
         var rec = data.primary && data.providers ? data.providers[data.primary] : null;
         if (rec && rec.ok !== false) {

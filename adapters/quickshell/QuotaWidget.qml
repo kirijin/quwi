@@ -28,7 +28,6 @@ Item {
     property var config: ({})
     property bool loading: false
     property string errorText: ""
-    property var alarm: []
     property var updateInfo: ({})
 
     readonly property string panelIndicator: (config.display && config.display.panelIndicator) || "none"
@@ -568,7 +567,6 @@ Item {
             providers = data.providers;
             errorText = "";
         }
-        if (data.alarm) alarm = data.alarm;
         if (!data.ok && !data.providers) {
             errorText = data.error ? String(data.error) : "Quota fetch failed";
         }
@@ -732,7 +730,7 @@ Item {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: tokensRow.implicitWidth + 24 + (root.alarm.length ? 14 : 0)
+            width: tokensRow.implicitWidth + 24
 
             Row {
                 id: tokensRow
@@ -897,17 +895,6 @@ Item {
                         }
                     }
                 }
-            }
-
-            Rectangle {
-                anchors.right: parent.right
-                anchors.rightMargin: 6
-                anchors.verticalCenter: parent.verticalCenter
-                width: 7
-                height: 7
-                radius: 3.5
-                color: root.colRed
-                visible: root.alarm.length > 0
             }
         }
 
