@@ -12,7 +12,7 @@
         "License": "AGPL-3.0-or-later",
         "Website": "https://github.com/kirijin/quwi",
         "BugReportUrl": "https://github.com/kirijin/quwi/issues",
-        "Version": "0.2.37"
+        "Version": "0.2.38"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-MainCategory": "Miscellaneous"

@@ -93,7 +93,7 @@ want() {
 # repo around it. Fetch the pinned signed release tarball (never
 # main) and point SCRIPT_DIR at the extraction. QUWI_TARBALL is
 # the dev escape hatch (a locally built tarball).
-QUWI_TAG="v0.2.37"
+QUWI_TAG="v0.2.38"
 
 verify_tag_signature() {
     _tag="$1"

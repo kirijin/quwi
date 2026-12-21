@@ -33,7 +33,7 @@ from pathlib import Path
 
 UA = "quwi"
 STATE_VERSION = 2
-QUWI_VERSION = "0.2.37"
+QUWI_VERSION = "0.2.38"
 
 # Provider registry. kind: "ping" (quota rides a completion),
 # "get" (dedicated usage endpoint), "headers" (quota in response
@@ -1243,7 +1243,7 @@ def _parse_semver(tag: str):
 
 
 def _latest_release():
-    data = http_json("GET", "https://api.github.com/repos/[NAME]/quwi/tags?per_page=100", "")
+    data = http_json("GET", "https://api.github.com/repos/kirijin/quwi/tags?per_page=100", "")
     best = ""
     best_key = None
     best_sha = ""
