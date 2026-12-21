@@ -33,7 +33,7 @@ from pathlib import Path
 
 UA = "quwi"
 STATE_VERSION = 2
-QUWI_VERSION = "0.2.35"
+QUWI_VERSION = "0.2.36"
 
 # Provider registry. kind: "ping" (quota rides a completion),
 # "get" (dedicated usage endpoint), "headers" (quota in response
@@ -394,6 +394,9 @@ def load_state():
 
 def save_state(state: dict) -> bool:
     state["version"] = STATE_VERSION
+    # Persist the effective primary so file-reading adapters (waybar,
+    # noctalia) label rows from the same record the mirror carries.
+    state["primary"] = pick_primary(state)
     mirror = legacy_mirror(state)
     merged = dict(state)
     merged.update(mirror)
@@ -410,12 +413,14 @@ def legacy_mirror(state: dict) -> dict:
     if rec.get("ok") is False:
         # Explicit sentinels: a failed primary must overwrite stale
         # legacy fields, or old adapters would show dead numbers as
-        # if they were fresh readings.
+        # if they were fresh readings. Sample history survives (the
+        # record itself keeps it via _carry_history).
         return {
             "remaining_usd": -1.0, "spent_usd": -1.0, "quota_usd": -1.0,
             "reset_at": "", "scope": "", "window": "", "cost_usd": -1.0,
             "total_tokens": -1, "prompt_tokens": -1, "completion_tokens": -1,
-            "model": "", "fetched_at": "", "samples": [],
+            "model": "", "fetched_at": "",
+            "samples": rec.get("samples") if isinstance(rec.get("samples"), list) else [],
         }
     extras = rec.get("extras") or {}
     return {

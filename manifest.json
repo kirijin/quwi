@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "kirijin.quwi",
   "name": "Quwi",
-  "version": "0.2.35",
+  "version": "0.2.36",
   "author": "kirijin",
   "license": "AGPL-3.0-or-later",
   "description": "Quota Widget for the Omarchy bar: remaining provider quotas, details panel, manual refresh only.",
