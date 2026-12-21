@@ -31,7 +31,8 @@ PlasmoidItem {
     readonly property var registrySlugs: ({
         "freeinference": "FI", "openrouter": "OR", "opencode": "OC",
         "nous": "NP", "deepseek": "DS", "vercel": "VC",
-        "cerebras": "CE", "groq": "GQ", "kilocode": "KC"
+        "cerebras": "CE", "groq": "GQ", "kilocode": "KC",
+        "poe": "PO", "cohere": "CO"
     })
 
     readonly property var panelProviderIds: {
@@ -152,9 +153,14 @@ PlasmoidItem {
     property var pendingProvider: ""
     property var updateInfo: ({})
 
+    function fmtClock(iso, fmt) {
+        var d = new Date(iso);
+        return (iso && !isNaN(d.getTime())) ? Qt.formatDateTime(d, fmt) : "--";
+    }
+
     Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground
-    toolTipMainText: remaining >= 0 ? "$" + remaining.toFixed(2) + " " + i18n("remaining today") : i18n("FreeInference quota")
-    toolTipSubText: resetAt ? i18n("Daily quota resets ") + Qt.formatDateTime(new Date(resetAt), "ddd HH:mm") : i18n("Open popup for quota details")
+    toolTipMainText: remaining >= 0 ? "$" + remaining.toFixed(2) + " " + i18n("remaining") : i18n("quwi quota")
+    toolTipSubText: resetAt ? i18n("Resets ") + fmtClock(resetAt, "ddd HH:mm") : i18n("Open popup for quota details")
 
     preferredRepresentation: compactRepresentation
 
@@ -163,8 +169,12 @@ PlasmoidItem {
         panelIndicator: (config.display && config.display.panelIndicator) || "none"
         numericFont: root.numericFont
         onProviderClicked: function (pid) {
-            root.pendingProvider = pid;
-            root.expanded = !root.expanded;
+            if (root.expanded && root.pendingProvider === pid) {
+                root.expanded = false;
+            } else {
+                root.pendingProvider = pid;
+                root.expanded = true;
+            }
         }
     }
 

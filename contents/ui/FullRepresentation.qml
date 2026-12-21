@@ -44,7 +44,7 @@ Item {
           "hint": "Settings → API Keys → create a key. An inference key is enough.",
           "url": "https://openrouter.ai/settings/keys" },
         { "id": "nous", "label": "Nous Portal", "slug": "NP",
-          "hint": "Runs from your Hermes login automatically: the helper reads the live token from ~/.hermes/auth.json at fetch time. No import needed if Hermes is logged in.",
+          "hint": "Runs from your Hermes login automatically: the helper reads the live agent token at fetch time. No import needed if Hermes is logged in.",
           "url": "https://portal.nousresearch.com/billing" },
         { "id": "opencode", "label": "OpenCode", "slug": "OC",
           "hint": "Open the OpenCode Console and create a personal API key (oc_sk_) on an owner or admin account with budgets:read and usage:read enabled. The Zen inference key won't work here.",
@@ -133,7 +133,9 @@ Item {
     }
 
     function accentFor(f) {
-        return f < 0 ? "#808080" : (f < 0.20 ? "#d64541" : (f < 0.50 ? "#d99a26" : "#3da35d"));
+        if (f < 0) return "#808080";
+        return f < 0.20 ? Kirigami.Theme.negativeTextColor
+             : (f < 0.50 ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor);
     }
 
     function compactNum(v) {
@@ -232,6 +234,11 @@ Item {
         var base = "$" + Math.floor(amt);
         var f = fracOf(rec);
         return f >= 0 ? base + " · " + Math.floor(f * 100) + "%" : base;
+    }
+
+    function fmtClock(iso, fmt) {
+        var d = new Date(iso);
+        return (iso && !isNaN(d.getTime())) ? Qt.formatDateTime(d, fmt) : "--";
     }
 
     function countdownFor(rec) {
@@ -1013,7 +1020,7 @@ Item {
 
                     Repeater {
                         model: [
-                            { "value": "$", "label": "$/Ŧ" },
+                            { "value": "$", "label": "$" },
                             { "value": "%", "label": "%" }
                         ]
 
@@ -1036,7 +1043,7 @@ Item {
             spacing: Kirigami.Units.smallSpacing
 
             PlasmaComponents.Button {
-                text: full.loading ? i18n("Refreshing...") : i18n("Refresh")
+                text: full.loading ? i18n("Refreshing…") : i18n("Refresh")
                 icon.name: "view-refresh"
                 enabled: !full.loading
                 onClicked: full.refreshRequested()
@@ -1044,7 +1051,7 @@ Item {
 
             Text {
                 text: full.currentRecord && full.currentRecord.fetched_at
-                    ? i18n("Checked %1", Qt.formatDateTime(new Date(full.currentRecord.fetched_at), "HH:mm:ss"))
+                    ? i18n("Checked %1", full.fmtClock(full.currentRecord.fetched_at, "HH:mm:ss"))
                     : i18n("Not checked yet")
                 color: Kirigami.Theme.textColor
                 opacity: 0.7

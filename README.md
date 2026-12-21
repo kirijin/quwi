@@ -62,8 +62,8 @@ Provider quirks:
 - OpenCode needs a Console key on an owner or admin account with
   `budgets:read` and `usage:read` — not your Zen inference key.
 - Nous needs your Hermes agent key or OAuth token, not a portal API
-  key. With Hermes logged in, quwi reads the live token from
-  `~/.hermes/auth.json` automatically — no import needed.
+  key. With Hermes logged in, quwi reads the live token from your
+  agent config automatically — no import needed.
 - Kilo exposes per-request cost only — there is no remaining balance
   to show.
 
@@ -91,8 +91,8 @@ Presentation settings live in `~/.config/quwi/config.json`, separate
 from keys. The Settings panel holds panel ticks, slug mode, tab
 ordering and the figures font. A provider can be ticked only after its
 key import succeeded once — every panel token has real probed values
-behind it. Slugs (FI, OR, OC, NP, DS, VC, CE, GQ, KC) appear only when
-more than one provider is ticked.
+behind it. Slugs (FI, OR, OC, NP, DS, VC, CE, GQ, KC,
+PO, CO) appear only when more than one provider is ticked.
 
 ## Ports
 
@@ -137,7 +137,9 @@ ignores the SVG.
 Installs pin to a signed git tag (`QUWI_TAG` in `install.sh`), never
 to `main`. A release cuts a signed tag, bumps `QUWI_TAG`, and repoints
 the `quwi.cache-node.online` redirect. The bootstrap checks the tag
-signature through the GitHub API and refuses unverified tags.
+signature through the GitHub API and refuses tags GitHub marks
+unverified; if the status is unavailable (network or API error), it
+says so and continues.
 `QUWI_TARBALL` overrides the download URL for local tarballs.
 
 ## Companion project

@@ -24,11 +24,73 @@ jobs:
           # Own-repo config only (trusted input, parsed in CI).
           python3 -c "import json,xml.etree.ElementTree as ET; json.load(open('metadata.json')); ET.parse('contents/config/main.xml'); print('parse ok')"
 
+      - name: QML brace balance
+        run: |
+          python3 - <<'PY'
+          import glob, sys
+
+          def balance(path):
+              src = open(path, encoding="utf-8").read()
+              stack, line, i, n = [], 1, 0, len(src)
+              pairs = {")": "(", "]": "[", "}": "{"}
+              while i < n:
+                  c = src[i]
+                  if c == "\n":
+                      line += 1
+                      i += 1
+                      continue
+                  if c == "/" and i + 1 < n and src[i + 1] == "/":
+                      while i < n and src[i] != "\n":
+                          i += 1
+                      continue
+                  if c == "/" and i + 1 < n and src[i + 1] == "*":
+                      i += 2
+                      while i + 1 < n and not (src[i] == "*"
+                                               and src[i + 1] == "/"):
+                          if src[i] == "\n":
+                              line += 1
+                          i += 1
+                      i += 2
+                      continue
+                  if c in "\"'":
+                      quote = c
+                      i += 1
+                      while i < n and src[i] != quote:
+                          if src[i] == "\\":
+                              i += 1
+                          if src[i] == "\n":
+                              line += 1
+                          i += 1
+                      i += 1
+                      continue
+                  if c in "([{":
+                      stack.append((c, line))
+                      i += 1
+                      continue
+                  if c in ")]}":
+                      if not stack or stack[-1][0] != pairs[c]:
+                          sys.exit(f"{path}: mismatched {c!r} at line {line}")
+                      stack.pop()
+                      i += 1
+                      continue
+                  i += 1
+              if stack:
+                  sys.exit(f"{path}: {len(stack)} unclosed, "
+                           f"first opened at line {stack[0][1]}")
+
+          files = sorted(glob.glob("contents/**/*.qml", recursive=True)) + \
+              sorted(glob.glob("adapters/**/*.qml", recursive=True))
+          assert files, "no QML files found"
+          for p in files:
+              balance(p)
+          print(f"qml balance ok ({len(files)} files)")
+          PY
+
       - name: Forbidden patterns (regression guards)
         run: |
           ! grep -rnE 'PlasmaCore\.DataSource|Kirigami\.Label|Kirigami\.Separator|fontSizeH1|fontSizeLarge|iconSizeSmall|property int nowMs|Plasmoid\.toolTip|key-enter-symbolic|GLM_API_KEY|api\.md|Downloads|40\.00' contents adapters README.md metadata.json install.sh
           ! grep -rnE '\bfrs\b' contents adapters metadata.json install.sh .gitignore
-          ! grep -rnE 'hermes' contents adapters README.md metadata.json install.sh .gitignore
+          ! grep -rnIE 'hermes' contents adapters README.md metadata.json install.sh .gitignore
           ! grep -rnIE 'hyi-[A-Za-z0-9_-]{15,}' . --exclude-dir=.git --exclude=verify.yml
 
       - name: Helper store/find roundtrip (temp XDG)

@@ -141,7 +141,7 @@ Item {
           "hint": "Settings → API Keys → create a key. An inference key is enough.",
           "url": "https://openrouter.ai/settings/keys" },
         { "id": "nous", "label": "Nous Portal", "slug": "NP",
-          "hint": "Runs from your Hermes login automatically: the helper reads the live token from ~/.hermes/auth.json at fetch time. No import needed if Hermes is logged in.",
+          "hint": "Runs from your Hermes login automatically: the helper reads the live agent token at fetch time. No import needed if Hermes is logged in.",
           "url": "https://portal.nousresearch.com/billing" },
         { "id": "opencode", "label": "OpenCode", "slug": "OC",
           "hint": "Open the OpenCode Console and create a personal API key (oc_sk_) on an owner or admin account with budgets:read and usage:read enabled. The Zen inference key won't work here.",
@@ -159,13 +159,13 @@ Item {
           "hint": "Groq Console → API Keys → create a key.",
           "url": "https://console.groq.com/keys" },
         { "id": "kilocode", "label": "Kilo Code", "slug": "KC",
-          "hint": "Kilo dashboard -> API Keys -> create a Gateway key. Kilo shows per-request cost only.",
+          "hint": "Kilo dashboard → API Keys → create a Gateway key. Kilo shows per-request cost only.",
           "url": "https://kilo.ai/docs/getting-started/setup-authentication" },
         { "id": "poe", "label": "Poe", "slug": "PO",
-          "hint": "poe.com/api/keys -> create an API key.",
+          "hint": "poe.com/api/keys → create an API key.",
           "url": "https://poe.com/api/keys" },
         { "id": "cohere", "label": "Cohere", "slug": "CO",
-          "hint": "Cohere dashboard -> API Keys -> create a key.",
+          "hint": "Cohere dashboard → API Keys → create a key.",
           "url": "https://dashboard.cohere.com/api-keys" }
     ]
 
@@ -323,6 +323,11 @@ Item {
         return f >= 0 ? base + " · " + Math.floor(f * 100) + "%" : base;
     }
 
+    function fmtClock(iso, fmt) {
+        var d = new Date(iso);
+        return (iso && !isNaN(d.getTime())) ? Qt.formatDateTime(d, fmt) : "--";
+    }
+
     function countdownFor(rec) {
         if (!rec || !rec.reset_at) return "--";
         var d = new Date(rec.reset_at);
@@ -457,6 +462,28 @@ Item {
         return s.slice(-3) === ".00" ? s.slice(0, -3) : s;
     }
 
+    function widestText(rec) {
+        if (!rec || rec.ok === false) return "$--";
+        if (panelUnit() === "%") {
+            var lim2 = Number(rec.primary_limit), rem2 = Number(rec.primary_remaining);
+            if (isFinite(lim2) && isFinite(rem2) && lim2 > 0 && rem2 >= 0) return "100%";
+        }
+        if (rec.unit === "requests") {
+            var wr = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wr > 0 ? "Ɍ" + compactNum(wr) : "$--";
+        }
+        if (rec.unit === "points") {
+            var wp = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wp > 0 ? "Ᵽ" + compactNum(wp) : "$--";
+        }
+        if (rec.unit === "tokens") {
+            var wt = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wt > 0 ? "Ŧ" + compactNum(wt) : "$--";
+        }
+        var wu = Math.max(Number(rec.limit_usd) || 0, Number(rec.remaining_usd) || 0);
+        return wu > 0 ? "$" + wu.toFixed(2) : "$--";
+    }
+
     function amountText(rec) {
         if (!rec || rec.ok === false) return "$--";
         if (panelUnit() === "%") {
@@ -491,6 +518,7 @@ Item {
                 "id": id,
                 "slugText": showSlug ? (m ? m.slug : id) : "",
                 "amountText": amountText(providers[id] || null),
+                "widestText": widestText(providers[id] || null),
                 "frac": fracOf(providers[id] || null),
                 "dim": !((providers[id] || null) && providers[id].ok !== false)
             };
@@ -653,7 +681,7 @@ Item {
     }
 
     Timer {
-        interval: 30000
+        interval: 60000
         running: root.loading
         repeat: false
         onTriggered: {
@@ -802,8 +830,18 @@ Item {
                             }
                         }
 
+                        TextMetrics {
+                            id: amountReserve
+                            font.family: root.numericFont
+                            font.pixelSize: 14
+                            font.bold: true
+                            text: modelData.widestText || ""
+                        }
+
                         Text {
                             id: amountLabel
+                            width: Math.max(implicitWidth, amountReserve.width)
+                            horizontalAlignment: Text.AlignHCenter
                             text: modelData.amountText || "$--"
                             color: root.colText
                             opacity: modelData.dim ? 0.55 : 1.0
@@ -1258,7 +1296,7 @@ Item {
                                         Text {
                                             anchors.centerIn: parent
                                             text: "✓"
-                                            color: "#24242e"
+                                            color: root.colBg
                                             font.pixelSize: 13
                                             font.bold: true
                                             visible: parent.ticked
@@ -1483,7 +1521,7 @@ Item {
                             spacing: 6
 
                             Btn {
-                                label: "$/Ŧ"
+                                label: "$"
                                 active: root.panelUnit() !== "%"
                                 ok: !root.loading
                                 onClicked: root.runAction(["--set-panel-unit", "$"], "config")
@@ -1572,7 +1610,7 @@ Item {
 
                     Text {
                         text: root.currentRecord && root.currentRecord.fetched_at
-                            ? "Checked " + Qt.formatDateTime(new Date(root.currentRecord.fetched_at), "HH:mm:ss")
+                            ? "Checked " + root.fmtClock(root.currentRecord.fetched_at, "HH:mm:ss")
                             : "Not checked yet"
                         color: root.colDim
                     }

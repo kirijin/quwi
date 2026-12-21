@@ -79,7 +79,7 @@ def main() -> int:
     if not state:
         print(json.dumps({
             "text": "$--",
-            "tooltip": "FreeInference quota\nNo cached data yet.\nClick the module to refresh.",
+            "tooltip": "quwi quota\nNo cached data yet.\nClick the module to refresh.",
             "class": "unknown",
             "escape": True,
         }))
@@ -88,14 +88,19 @@ def main() -> int:
     remaining = float(state.get("remaining_usd", -1))
     spent = float(state.get("spent_usd", -1))
     limit = float(state.get("quota_usd", -1))
+    providers = state.get("providers") or {}
+    primary = state.get("primary") or ""
+    rec = providers.get(primary) if isinstance(providers, dict) else None
+    label = (rec or {}).get("label") if isinstance(rec, dict) else None
+    label = str(label) if label else "quwi"
     frac = min(1.0, max(0.0, remaining / limit)) if limit > 0 and remaining >= 0 else -1.0
     cls = "unknown" if frac < 0 else ("crit" if frac < 0.20 else ("warn" if frac < 0.50 else "ok"))
     now = datetime.now(timezone.utc)
     lines = [
-        "FreeInference quota",
+        f"{label} quota",
         f"Remaining: {fmt_money(remaining, 4)} ({frac * 100:.2f}% left)" if frac >= 0 else "Remaining: --",
-        f"Daily limit: {fmt_money(limit, 2)}",
-        f"Spent today: {fmt_money(spent, 4)}",
+        f"Limit: {fmt_money(limit, 2)}",
+        f"Spent: {fmt_money(spent, 4)}",
         f"Scope / window: {state.get('scope', '?')} / {state.get('window', '?')}",
         f"Resets at: {state.get('reset_at', '--')}",
         f"Reset in: {countdown(state, now)}",

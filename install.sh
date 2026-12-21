@@ -45,6 +45,15 @@ while [ $# -gt 0 ]; do
     shift
 done
 
+if [ -n "$ONLY" ]; then
+    for t in $(printf '%s' "$ONLY" | tr ',' ' '); do
+        case ",kde,quickshell,waybar,gnome,noctalia,omarchy," in
+            *",$t,"*) ;;
+            *) echo "error: unknown --only target: $t (valid: kde,quickshell,waybar,gnome,noctalia,omarchy)" >&2; exit 2 ;;
+        esac
+    done
+fi
+
 say() { printf '%s\n' "$*"; }
 
 run() {
@@ -83,7 +92,7 @@ want() {
 # repo around it. Fetch the pinned signed release tarball (never
 # main) and point SCRIPT_DIR at the extraction. QUWI_TARBALL is
 # the dev escape hatch (a locally built tarball).
-QUWI_TAG="v0.2.34"
+QUWI_TAG="v0.2.35"
 
 verify_tag_signature() {
     _tag="$1"

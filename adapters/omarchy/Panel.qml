@@ -103,7 +103,7 @@ Panel {
           "hint": "Settings → API Keys → create a key. An inference key is enough.",
           "url": "https://openrouter.ai/settings/keys" },
         { "id": "nous", "label": "Nous Portal", "slug": "NP",
-          "hint": "Runs from your Hermes login automatically: the helper reads the live token from ~/.hermes/auth.json at fetch time. No import needed if Hermes is logged in.",
+          "hint": "Runs from your Hermes login automatically: the helper reads the live agent token at fetch time. No import needed if Hermes is logged in.",
           "url": "https://portal.nousresearch.com/billing" },
         { "id": "opencode", "label": "OpenCode", "slug": "OC",
           "hint": "Open the OpenCode Console and create a personal API key (oc_sk_) on an owner or admin account with budgets:read and usage:read enabled. The Zen inference key won't work here.",
@@ -121,13 +121,13 @@ Panel {
           "hint": "Groq Console → API Keys → create a key.",
           "url": "https://console.groq.com/keys" },
         { "id": "kilocode", "label": "Kilo Code", "slug": "KC",
-          "hint": "Kilo dashboard -> API Keys -> create a Gateway key. Kilo shows per-request cost only.",
+          "hint": "Kilo dashboard → API Keys → create a Gateway key. Kilo shows per-request cost only.",
           "url": "https://kilo.ai/docs/getting-started/setup-authentication" },
         { "id": "poe", "label": "Poe", "slug": "PO",
-          "hint": "poe.com/api/keys -> create an API key.",
+          "hint": "poe.com/api/keys → create an API key.",
           "url": "https://poe.com/api/keys" },
         { "id": "cohere", "label": "Cohere", "slug": "CO",
-          "hint": "Cohere dashboard -> API Keys -> create a key.",
+          "hint": "Cohere dashboard → API Keys → create a key.",
           "url": "https://dashboard.cohere.com/api-keys" }
     ]
 
@@ -298,6 +298,11 @@ Panel {
         return h + "h " + m + "m " + (s < 10 ? "0" : "") + s + "s";
     }
 
+    function fmtClock(iso, fmt) {
+        var d = new Date(iso);
+        return (iso && !isNaN(d.getTime())) ? Qt.formatDateTime(d, fmt) : "--";
+    }
+
     function updateStatusText() {
         var u = updateInfo || {};
         if (u.action === "update-check") {
@@ -419,6 +424,28 @@ Panel {
         return s.slice(-3) === ".00" ? s.slice(0, -3) : s;
     }
 
+    function widestText(rec) {
+        if (!rec || rec.ok === false) return "$--";
+        if (panelUnit() === "%") {
+            var lim2 = Number(rec.primary_limit), rem2 = Number(rec.primary_remaining);
+            if (isFinite(lim2) && isFinite(rem2) && lim2 > 0 && rem2 >= 0) return "100%";
+        }
+        if (rec.unit === "requests") {
+            var wr = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wr > 0 ? "Ɍ" + compactNum(wr) : "$--";
+        }
+        if (rec.unit === "points") {
+            var wp = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wp > 0 ? "Ᵽ" + compactNum(wp) : "$--";
+        }
+        if (rec.unit === "tokens") {
+            var wt = Math.max(Number(rec.primary_limit) || 0, Number(rec.primary_remaining) || 0);
+            return wt > 0 ? "Ŧ" + compactNum(wt) : "$--";
+        }
+        var wu = Math.max(Number(rec.limit_usd) || 0, Number(rec.remaining_usd) || 0);
+        return wu > 0 ? "$" + wu.toFixed(2) : "$--";
+    }
+
     function amountText(rec) {
         if (!rec || rec.ok === false) return "$--";
         if (panelUnit() === "%") {
@@ -453,6 +480,7 @@ Panel {
                 "id": id,
                 "slugText": showSlug ? (m ? m.slug : id) : "",
                 "amountText": amountText(providers[id] || null),
+                "widestText": widestText(providers[id] || null),
                 "frac": fracOf(providers[id] || null),
                 "dim": !((providers[id] || null) && providers[id].ok !== false)
             };
@@ -618,7 +646,7 @@ Panel {
     }
 
     Timer {
-        interval: 30000
+        interval: 60000
         running: root.loading
         repeat: false
         onTriggered: {
@@ -958,7 +986,7 @@ Panel {
                     Layout.fillWidth: true
                     text: (root.currentRecord && root.currentRecord.ok === false)
                         ? String(root.currentRecord.error || "unavailable") : root.errorText
-                    color: root.colRed
+                    color: root.urgent
                     wrapMode: Text.Wrap
                     visible: text.length > 0
                 }
@@ -1227,90 +1255,90 @@ Panel {
                         ok: !root.loading
                         onClicked: root.runAction(["--set-show-total", root.showTotal() ? "0" : "1"], "config")
                     }
-                    }
+                }
 
                     Text {
-                    text: "Panel currency"
-                    color: root.foreground
-                    font.bold: true
+                        text: "Panel currency"
+                        color: root.foreground
+                        font.bold: true
                     }
 
                     RowLayout {
-                    spacing: 6
-
-                    Btn {
-                        label: "$/Ŧ"
-                        active: root.panelUnit() !== "%"
-                        ok: !root.loading
-                        onClicked: root.runAction(["--set-panel-unit", "$"], "config")
-                    }
-
-                    Btn {
-                        label: "%"
-                        active: root.panelUnit() === "%"
-                        ok: !root.loading
-                        onClicked: root.runAction(["--set-panel-unit", "%"], "config")
-                    }
-                    }
-
-                    Text {
-                    text: "Updates"
-                    color: root.foreground
-                    font.bold: true
-                    }
-
-                    RowLayout {
-                    spacing: 6
-
-                    Btn {
-                        label: "Check for updates"
-                        ok: !root.loading
-                        onClicked: root.runAction(["--check-update"], "updatecheck")
-                    }
-
-                    Btn {
-                        label: "Install " + String(root.updateInfo.latest || "")
-                        visible: root.updateInfo && root.updateInfo.update_available === true
-                        ok: !root.loading
-                        onClicked: root.runAction(["--apply-update"], "updateapply")
-                    }
-                    }
-
-                    Text {
-                    Layout.fillWidth: true
-                    visible: root.updateStatusText() !== ""
-                    text: root.updateStatusText()
-                    color: root.dim
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                    }
-
-                    Text {
-                    text: "Panel indicator"
-                    color: root.foreground
-                    font.bold: true
-                    }
-
-                    RowLayout {
-                    spacing: 6
-
-                    Repeater {
-                        model: [
-                            { "value": "none", "label": "None" },
-                            { "value": "circle", "label": "Circle" },
-                            { "value": "left", "label": "Left" },
-                            { "value": "right", "label": "Right" },
-                            { "value": "under", "label": "Under" },
-                            { "value": "above", "label": "Above" }
-                        ]
+                        spacing: 6
 
                         Btn {
-                            label: modelData.label
-                            active: root.panelIndicator === modelData.value
+                            label: "$"
+                            active: root.panelUnit() !== "%"
                             ok: !root.loading
-                            onClicked: root.runAction(["--set-panel-indicator", modelData.value], "config")
+                            onClicked: root.runAction(["--set-panel-unit", "$"], "config")
+                        }
+
+                        Btn {
+                            label: "%"
+                            active: root.panelUnit() === "%"
+                            ok: !root.loading
+                            onClicked: root.runAction(["--set-panel-unit", "%"], "config")
                         }
                     }
+
+                    Text {
+                        text: "Updates"
+                        color: root.foreground
+                        font.bold: true
+                    }
+
+                    RowLayout {
+                        spacing: 6
+
+                        Btn {
+                            label: "Check for updates"
+                            ok: !root.loading
+                            onClicked: root.runAction(["--check-update"], "updatecheck")
+                        }
+
+                        Btn {
+                            label: "Install " + String(root.updateInfo.latest || "")
+                            visible: root.updateInfo && root.updateInfo.update_available === true
+                            ok: !root.loading
+                            onClicked: root.runAction(["--apply-update"], "updateapply")
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        visible: root.updateStatusText() !== ""
+                        text: root.updateStatusText()
+                        color: root.dim
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+
+                    Text {
+                        text: "Panel indicator"
+                        color: root.foreground
+                        font.bold: true
+                    }
+
+                    RowLayout {
+                        spacing: 6
+
+                        Repeater {
+                            model: [
+                                { "value": "none", "label": "None" },
+                                { "value": "circle", "label": "Circle" },
+                                { "value": "left", "label": "Left" },
+                                { "value": "right", "label": "Right" },
+                                { "value": "under", "label": "Under" },
+                                { "value": "above", "label": "Above" }
+                            ]
+
+                            Btn {
+                                label: modelData.label
+                                active: root.panelIndicator === modelData.value
+                                ok: !root.loading
+                                onClicked: root.runAction(["--set-panel-indicator", modelData.value], "config")
+                            }
+                        }
                     }
             }
         }
@@ -1328,7 +1356,7 @@ Panel {
 
             Text {
                 text: root.currentRecord && root.currentRecord.fetched_at
-                    ? "Checked " + Qt.formatDateTime(new Date(root.currentRecord.fetched_at), "HH:mm:ss")
+                    ? "Checked " + root.fmtClock(root.currentRecord.fetched_at, "HH:mm:ss")
                     : "Not checked yet"
                 color: root.dim
             }

@@ -64,8 +64,8 @@ def main():
            font=fit_font(d, "Quota Widget", 54, width), fill=MUTED, anchor="lm")
     d.text((x, 410), "KDE Plasma · Quickshell · Waybar",
            font=fit_font(d, "KDE Plasma · Quickshell · Waybar", 38, width), fill=FAINT, anchor="lm")
-    d.text((x, 462), "GNOME Shell · Noctalia",
-           font=fit_font(d, "GNOME Shell · Noctalia", 38, width), fill=FAINT, anchor="lm")
+    d.text((x, 462), "GNOME Shell · Noctalia · Omarchy",
+           font=fit_font(d, "GNOME Shell · Noctalia · Omarchy", 38, width), fill=FAINT, anchor="lm")
 
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "social-preview.png")
     img.save(out, optimize=True)

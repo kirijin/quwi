@@ -18,6 +18,10 @@ local function isNum(v)
     return type(v) == "number"
 end
 
+local function isTable(v)
+    return type(v) == "table"
+end
+
 local function fmtMoney(v, digits)
     if not isNum(v) or v < 0 then
         return "--"
@@ -31,7 +35,7 @@ local function fractionOf(s)
     end
     local lim = isNum(s.l) and s.l > 0 and s.l or (isNum(state and state.quota_usd) and state.quota_usd or 0)
     if not isNum(s.r) or lim <= 0 then
-        return 0
+        return -1
     end
     local f = s.r / lim
     if f < 0 then
@@ -48,7 +52,9 @@ local function sparkline()
     local out = {}
     for _, s in ipairs(state and state.samples or {}) do
         local f = fractionOf(s)
-        out[#out + 1] = levels[math.floor(f * (#levels - 1) + 0.5) + 1]
+        if f >= 0 then
+            out[#out + 1] = levels[math.floor(f * (#levels - 1) + 0.5) + 1]
+        end
     end
     return table.concat(out)
 end
@@ -57,19 +63,26 @@ local function render()
     if state == nil then
         barWidget.setText("$--")
         barWidget.setTooltip({
-            { key = "FreeInference quota", value = "no cached data yet" },
+            { key = "quwi quota", value = "no cached data yet" },
             { key = "Hint", value = "click the widget to refresh" },
         })
         return
+    end
+    local label = "quwi"
+    if isTable(state.providers) and isTable(state.providers[state.primary or ""]) then
+        local l = state.providers[state.primary].label
+        if type(l) == "string" and l ~= "" then
+            label = l
+        end
     end
     local remaining = state.remaining_usd
     local frac = fractionOf({ r = remaining, l = state.quota_usd })
     barWidget.setText(fmtMoney(remaining, 2))
     local rows = {
-        { key = "Remaining", value = fmtMoney(remaining, 4) },
+        { key = label, value = fmtMoney(remaining, 4) },
         { key = "Percent left", value = frac >= 0 and string.format("%.2f%%", frac * 100) or "--" },
-        { key = "Daily limit", value = fmtMoney(state.quota_usd, 2) },
-        { key = "Spent today", value = fmtMoney(state.spent_usd, 4) },
+        { key = "Limit", value = fmtMoney(state.quota_usd, 2) },
+        { key = "Spent", value = fmtMoney(state.spent_usd, 4) },
         { key = "Scope / window", tostring(state.scope or "?") .. " / " .. tostring(state.window or "?") },
         { key = "Resets at", tostring(state.reset_at or "--") },
         { key = "Probe ping cost", isNum(state.cost_usd) and state.cost_usd >= 0 and ("$" .. string.format("%.6f", state.cost_usd)) or "--" },

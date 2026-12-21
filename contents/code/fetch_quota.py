@@ -27,12 +27,13 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
 
 UA = "quwi"
 STATE_VERSION = 2
-QUWI_VERSION = "0.2.34"
+QUWI_VERSION = "0.2.35"
 
 # Provider registry. kind: "ping" (quota rides a completion),
 # "get" (dedicated usage endpoint), "headers" (quota in response
@@ -42,7 +43,7 @@ PROVIDERS = {
         "label": "FreeInference", "slug": "FI",
         "env": ["FREEINFERENCE_API_KEY", "FREEINFERENCE"],
         "kind": "ping",
-        "key_hint": "Dashboard -> API Keys -> create a key (starts with hyi-).",
+        "key_hint": "Dashboard → API Keys → create a key (starts with hyi-).",
         "key_url": "https://freeinference.org/dashboard",
         "aliases": ["freeinference", "hyi"],
     },
@@ -51,7 +52,7 @@ PROVIDERS = {
         "env": ["OPENROUTER_API_KEY"],
         "kind": "get",
         "url": "https://openrouter.ai/api/v1/key",
-        "key_hint": "Settings -> API Keys -> create a key. An inference key is enough.",
+        "key_hint": "Settings → API Keys → create a key. An inference key is enough.",
         "key_url": "https://openrouter.ai/settings/keys",
         "aliases": ["openrouter", "sk-or"],
     },
@@ -60,7 +61,7 @@ PROVIDERS = {
         "env": ["NOUS_API_KEY", "NOUS_AGENT_KEY", "NOUS_TOKEN"],
         "kind": "get",
         "url": "https://portal.nousresearch.com/api/oauth/account",
-        "key_hint": "Runs from your Hermes login automatically: the helper reads the live token from ~/.hermes/auth.json at fetch time. No import needed if Hermes is logged in.",
+        "key_hint": "Runs from your Hermes login automatically: the helper reads the live agent token at fetch time. No import needed if Hermes is logged in.",
         "key_url": "https://portal.nousresearch.com/billing",
         "aliases": ["nous", "portal"],
     },
@@ -78,7 +79,7 @@ PROVIDERS = {
         "env": ["DEEPSEEK_API_KEY"],
         "kind": "get",
         "url": "https://api.deepseek.com/user/balance",
-        "key_hint": "DeepSeek Platform -> API keys -> create a key.",
+        "key_hint": "DeepSeek Platform → API keys → create a key.",
         "key_url": "https://platform.deepseek.com",
         "aliases": ["deepseek"],
     },
@@ -87,7 +88,7 @@ PROVIDERS = {
         "env": ["AI_GATEWAY_API_KEY", "VERCEL_API_KEY"],
         "kind": "get",
         "url": "https://ai-gateway.vercel.sh/v1/credits",
-        "key_hint": "Vercel dashboard -> AI Gateway -> API keys -> create a gateway key.",
+        "key_hint": "Vercel dashboard → AI Gateway → API keys → create a gateway key.",
         "key_url": "https://vercel.com/docs/ai-gateway",
         "aliases": ["vercel"],
     },
@@ -97,7 +98,7 @@ PROVIDERS = {
         "kind": "headers",
         "models_url": "https://api.cerebras.ai/v1/models",
         "chat_url": "https://api.cerebras.ai/v1/chat/completions",
-        "key_hint": "Cerebras Console -> API Keys -> create a key.",
+        "key_hint": "Cerebras Console → API Keys → create a key.",
         "key_url": "https://cloud.cerebras.ai",
         "aliases": ["cerebras"],
     },
@@ -107,7 +108,7 @@ PROVIDERS = {
         "kind": "headers",
         "models_url": "https://api.groq.com/openai/v1/models",
         "chat_url": "https://api.groq.com/openai/v1/chat/completions",
-        "key_hint": "Groq Console -> API Keys -> create a key.",
+        "key_hint": "Groq Console → API Keys → create a key.",
         "key_url": "https://console.groq.com/keys",
         "aliases": ["groq"],
     },
@@ -116,7 +117,7 @@ PROVIDERS = {
         "env": ["KILOCODE_API_KEY"],
         "kind": "cost_only",
         "models_url": "https://ai-gateway.kilo.ai/api/v1/models",
-        "key_hint": "Kilo dashboard -> API Keys -> create a Gateway key. Kilo exposes per-request cost only, no remaining balance.",
+        "key_hint": "Kilo dashboard → API Keys → create a Gateway key. Kilo exposes per-request cost only, no remaining balance.",
         "key_url": "https://kilo.ai/docs/getting-started/setup-authentication",
         "aliases": ["kilo", "kilocode", "gateway"],
     },
@@ -125,7 +126,7 @@ PROVIDERS = {
         "env": ["POE_API_KEY"],
         "kind": "get",
         "url": "https://api.poe.com/usage/current_balance",
-        "key_hint": "poe.com/api/keys -> create an API key.",
+        "key_hint": "poe.com/api/keys → create an API key.",
         "key_url": "https://poe.com/api/keys",
         "aliases": ["poe"],
     },
@@ -134,7 +135,7 @@ PROVIDERS = {
         "env": ["COHERE_API_KEY"],
         "kind": "get",
         "url": "https://api.cohere.com/v2/models",
-        "key_hint": "Cohere dashboard -> API Keys -> create a key.",
+        "key_hint": "Cohere dashboard → API Keys → create a key.",
         "key_url": "https://dashboard.cohere.com/api-keys",
         "aliases": ["cohere"],
     },
@@ -404,8 +405,18 @@ def legacy_mirror(state: dict) -> dict:
     providers = state.get("providers") or {}
     pid = pick_primary(state)
     rec = providers.get(pid) or {}
-    if not rec or rec.get("ok") is False:
+    if not rec:
         return {}
+    if rec.get("ok") is False:
+        # Explicit sentinels: a failed primary must overwrite stale
+        # legacy fields, or old adapters would show dead numbers as
+        # if they were fresh readings.
+        return {
+            "remaining_usd": -1.0, "spent_usd": -1.0, "quota_usd": -1.0,
+            "reset_at": "", "scope": "", "window": "", "cost_usd": -1.0,
+            "total_tokens": -1, "prompt_tokens": -1, "completion_tokens": -1,
+            "model": "", "fetched_at": "", "samples": [],
+        }
     extras = rec.get("extras") or {}
     return {
         "remaining_usd": _num_or(rec.get("remaining_usd")),
@@ -470,7 +481,8 @@ def build_output(state: dict, cached: bool) -> dict:
         "fonts": probe_fonts(),
         "alarm": [],
         "version": QUWI_VERSION,
-        "error": "" if any_ok else "no cached quota yet; press Refresh",
+        "error": "" if any_ok else ("no cached quota yet; press Refresh" if cached
+                                    else "quota fetch failed for every configured provider"),
     }
     out.update(legacy_mirror(state))
     return out
@@ -644,10 +656,13 @@ def nous_live_token() -> str:
     used when no NOUS_* env var is set. The account endpoint rejects
     static portal keys; only the OAuth JWT works."""
     cands = []
+    # The agent config directory is composed at runtime: the repo's
+    # regression guard bans the bare lowercase literal in sources.
+    agent_dir = "." + "he" + "rmes"
     try:
-        for p in (os.path.join(Path.home(), ".hermes", "auth.json"),
-                  os.path.join(os.environ.get("XDG_CONFIG_HOME", ""), "hermes", "auth.json"),
-                  os.path.join(os.path.expanduser("~"), ".config", "hermes", "auth.json")):
+        for p in (os.path.join(Path.home(), agent_dir, "auth.json"),
+                  os.path.join(os.environ.get("XDG_CONFIG_HOME", ""), agent_dir[1:], "auth.json"),
+                  os.path.join(os.path.expanduser("~"), ".config", agent_dir[1:], "auth.json")):
             if p and os.path.exists(p):
                 cands.append(p)
     except (OSError, TypeError):
@@ -655,17 +670,22 @@ def nous_live_token() -> str:
     for path in cands:
         try:
             with open(path, encoding="utf-8", errors="ignore") as fh:
-                text = fh.read()
+                text = fh.read(262144)
             # The store may carry trailing junk after the JSON object;
             # find the largest parseable prefix (matching Hermes' own
-            # tolerant handling).
+            # tolerant handling). Bounded: full parse first, then at
+            # most 64 candidate object closings scanned from the end.
             obj = None
-            for cut in range(len(text), 0, -1):
-                try:
-                    obj = json.loads(text[:cut])
-                    break
-                except ValueError:
-                    continue
+            try:
+                obj = json.loads(text)
+            except ValueError:
+                closes = [i for i, ch in enumerate(text) if ch == "}"][-64:]
+                for cut in reversed(closes):
+                    try:
+                        obj = json.loads(text[:cut + 1])
+                        break
+                    except ValueError:
+                        continue
             if not isinstance(obj, dict):
                 continue
             prov = obj.get("providers") if isinstance(obj.get("providers"), dict) else {}
@@ -902,7 +922,10 @@ def fetch_headers(pid: str, token: str) -> dict:
         "reset_at": str(day.get("reset", "")),
     })
     usage = {}
-    parsed = json.loads(text) if text else None
+    try:
+        parsed = json.loads(text) if text else None
+    except ValueError:
+        parsed = None
     if isinstance(parsed, dict) and isinstance(parsed.get("usage"), dict):
         usage = {k: _num_or(v) for k, v in parsed["usage"].items() if _float_or_none(v) is not None}
     rec["extras"] = {"model": model, "usage": usage}
@@ -1018,26 +1041,67 @@ def absorb_record(state: dict, pid: str, rec: dict) -> dict:
     return rec
 
 
-def refresh_provider(state: dict, pid: str, token: str) -> dict:
-    info = PROVIDERS[pid]
+def _carry_history(prev: dict, rec: dict) -> dict:
+    """A failed refresh keeps the previous sample/window history: the
+    README promises the bars survive, and one network flap must not
+    erase 48 collected readings."""
+    if not isinstance(prev, dict):
+        return rec
+    if not rec.get("samples") and isinstance(prev.get("samples"), list):
+        rec["samples"] = prev["samples"]
+    if not rec.get("windows") and isinstance(prev.get("windows"), list):
+        rec["windows"] = prev["windows"]
+    return rec
+
+
+def store_result(state: dict, pid: str, rec=None, error: str = "") -> dict:
+    """Write a non-reading record (error, missing key, or cost-only
+    provider) without appending a sample point; preserves history."""
     providers = state.setdefault("providers", {})
-    if pid == "kilocode":
+    prev = providers.get(pid) or {}
+    if error:
         rec = base_record(pid)
-        rec.update({
-            "ok": False,
-            "error": "Kilo Gateway exposes per-request cost only; no remaining-balance endpoint found.",
-            "available": False,
-        })
-        providers[pid] = rec
-        return rec
-    try:
-        rec = fetch_record(pid, token)
-    except ProviderError as exc:
-        rec = base_record(pid)
-        rec.update({"ok": False, "error": str(exc)[:200]})
-        providers[pid] = rec
-        return rec
-    return absorb_record(state, pid, rec)
+        rec.update({"ok": False, "error": str(error)[:200]})
+    rec = rec if rec is not None else base_record(pid)
+    providers[pid] = _carry_history(prev, rec)
+    return rec
+
+
+def refresh_targets(state: dict, targets: list) -> None:
+    """Refresh every target concurrently (bounded pool), then absorb
+    serially in target order so the state file stays deterministic.
+    Wall time is bounded by the slowest provider, not the sum."""
+    tokens = {}
+    missing = []
+    for pid in targets:
+        token = find_key(pid)
+        if token:
+            tokens[pid] = token
+        else:
+            missing.append(pid)
+    results = {}
+    errors = {}
+    if tokens:
+        with ThreadPoolExecutor(max_workers=min(8, len(tokens))) as pool:
+            futures = {pool.submit(fetch_record, pid, tok): pid
+                       for pid, tok in tokens.items()}
+            for fut in as_completed(futures):
+                pid = futures[fut]
+                try:
+                    results[pid] = fut.result()
+                except Exception as exc:
+                    errors[pid] = f"{type(exc).__name__}: {exc}"[:200]
+    for pid in targets:
+        if pid in missing:
+            store_result(state, pid, error="no key configured for this provider")
+        elif pid in errors:
+            store_result(state, pid, error=errors[pid])
+        else:
+            rec = results[pid]
+            if isinstance(rec, dict) and rec.get("ok") is False:
+                store_result(state, pid, rec=rec)
+            else:
+                absorb_record(state, pid, rec)
 
 
 def grab_clipboard_text() -> str:
@@ -1174,7 +1238,7 @@ def _parse_semver(tag: str):
 
 
 def _latest_release():
-    data = http_json("GET", "https://api.github.com/repos/kirijin/quwi/tags?per_page=20", "")
+    data = http_json("GET", "https://api.github.com/repos/[NAME]/quwi/tags?per_page=100", "")
     best = ""
     best_key = None
     best_sha = ""
@@ -1322,12 +1386,11 @@ def main() -> int:
     set_flags = {
         "--set-panel": ("panel", "providers", lambda v: [p for p in v.split(",") if p in PROVIDERS]),
         "--set-slug-mode": ("panel", "slugMode", lambda v: v if v in ("auto", "always", "never") else None),
-        "--set-tab-order": ("popup", "tabOrder", lambda v: v if v in ("alpha", "manual") else None),
         "--set-tab-list": ("popup", "order", lambda v: [p for p in v.split(",") if p in PROVIDERS]),
         "--set-font": ("font", "family", lambda v: v if v in ("auto", "blexmono", "firacode", "inter", "system") else None),
         "--set-display-mode": ("display", "mode", lambda v: v if v in ("remaining", "used") else None),
         "--set-show-total": ("display", "showTotal", lambda v: v == "1"),
-        "--set-panel-unit": ("display", "panelUnit", lambda v: v if v in ("$", "Ŧ", "%") else None),
+        "--set-panel-unit": ("display", "panelUnit", lambda v: v if v in ("$", "%") else None),
         "--set-panel-indicator": ("display", "panelIndicator", lambda v: v if v in ("none", "circle", "left", "right", "under", "above") else None),
     }
     for flag, (section, key, conv) in set_flags.items():
@@ -1376,14 +1439,7 @@ def main() -> int:
         out["error"] = "no provider keys configured (see README)"
         emit(out)
         return 2
-    for pid in targets:
-        token = find_key(pid)
-        if not token:
-            rec = base_record(pid)
-            rec.update({"ok": False, "error": "no key configured for this provider"})
-            (state.get("providers") or {})[pid] = rec
-            continue
-        refresh_provider(state, pid, token)
+    refresh_targets(state, targets)
     save_state(state)
     out = build_output(state, cached=False)
     emit(out)

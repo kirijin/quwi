@@ -83,7 +83,8 @@ class QuwiIndicator extends PanelMenu.Button {
         refreshItem.connect('activate', () => this._refresh());
         this.menu.addMenuItem(refreshItem);
 
-        const keyItem = new PopupMenu.PopupImageMenuItem('Import API key (shown provider)', 'dialog-password');
+        const keyItem = new PopupMenu.PopupImageMenuItem('Import API key', 'dialog-password');
+        this._keyItem = keyItem;
         keyItem.connect('activate', () => this._storeKey());
         this.menu.addMenuItem(keyItem);
 
@@ -208,6 +209,10 @@ class QuwiIndicator extends PanelMenu.Button {
         this._state = data;
         if (!data)
             return;
+        const providers = data.providers || {};
+        const primary = data.primary || '';
+        const rec = providers[primary] || null;
+        const label = (rec && rec.label) ? String(rec.label) : 'quwi';
         const remaining = Number(data.remaining_usd);
         const spent = Number(data.spent_usd);
         const limit = Number(data.quota_usd);
@@ -216,14 +221,16 @@ class QuwiIndicator extends PanelMenu.Button {
 
         this._label.text = remaining >= 0 ? '$' + remaining.toFixed(2) : '$--';
         this._header.label.text = frac >= 0
-            ? `${fmtMoney(remaining, 4)}  (${(frac * 100).toFixed(2)}% left)`
-            : fmtMoney(remaining, 4);
+            ? `${label}: ${fmtMoney(remaining, 4)}  (${(frac * 100).toFixed(2)}% left)`
+            : `${label}: ${fmtMoney(remaining, 4)}`;
+        if (this._keyItem)
+            this._keyItem.label.text = `Import API key for ${label}`;
 
         const filled = frac >= 0 ? Math.round(frac * 20) : 0;
         this._barItem.label.text = '█'.repeat(filled) + '░'.repeat(20 - filled);
 
-        this._rows.limit.label.text = `Daily limit: ${fmtMoney(limit, 2)}`;
-        this._rows.spent.label.text = `Spent today: ${fmtMoney(spent, 4)}`;
+        this._rows.limit.label.text = `Limit: ${fmtMoney(limit, 2)}`;
+        this._rows.spent.label.text = `Spent: ${fmtMoney(spent, 4)}`;
         this._rows.remaining.label.text = `Remaining: ${fmtMoney(remaining, 4)}`;
         this._rows.scope.label.text =
             `Scope / window: ${data.scope || '?'} / ${data.window || '?'}`;

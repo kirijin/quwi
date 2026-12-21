@@ -15,7 +15,9 @@ Item {
     signal providerClicked(string pid)
 
     function accentFor(f) {
-        return f < 0 ? "#808080" : (f < 0.20 ? "#d64541" : (f < 0.50 ? "#d99a26" : "#3da35d"));
+        if (f < 0) return "#808080";
+        return f < 0.20 ? Kirigami.Theme.negativeTextColor
+             : (f < 0.50 ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.positiveTextColor);
     }
 
     readonly property real indBarW: panelIndicator === "circle" ? 14 : 3

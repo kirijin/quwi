@@ -184,8 +184,18 @@ BarWidget {
             }
           }
 
+          TextMetrics {
+            id: amountReserve
+            font.family: root.panelItem ? root.panelItem.numericFont : "monospace"
+            font.pixelSize: button.fontSize
+            font.bold: true
+            text: modelData.widestText || ""
+          }
+
           Text {
             id: amountLabel
+            width: Math.max(implicitWidth, amountReserve.width)
+            horizontalAlignment: Text.AlignHCenter
             text: modelData.amountText || "$--"
             textFormat: Text.PlainText
             color: button.foreground
